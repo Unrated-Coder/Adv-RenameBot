@@ -17,7 +17,8 @@ _TABLE = {ord(a): b for a, b in zip(_SRC, _DST)}
 
 _PROTECTED = re.compile(
     r"("
-    r"<code>.*?</code>|<pre>.*?</pre>"     # code blocks
+    r"\u2063.*?\u2063"                      # keep() -> user text, never touched
+    r"|<code>.*?</code>|<pre>.*?</pre>"      # code blocks
     r"|`[^`\n]*`"                           # inline code
     r"|<[^>]+>"                             # any html tag
     r"|&#?\w+;"                             # html entities
@@ -45,13 +46,28 @@ def _convert(chunk: str) -> str:
     return chunk.lower().translate(_TABLE)
 
 
+_KEEP = "\u2063"
+
+
+def keep(text):
+    """Mark user-provided text (file names...) so sc() leaves it exactly as typed."""
+    return f"{_KEEP}{text}{_KEEP}"
+
+
 def sc(text):
     """Convert text to lowercase small caps, leaving markup/code/links intact."""
     if not isinstance(text, str) or not text:
         return text
     parts = _PROTECTED.split(text)
     # re.split with one capture group -> odd indexes are the protected pieces
-    return "".join(p if i % 2 else _convert(p) for i, p in enumerate(parts))
+    out = []
+    for i, p in enumerate(parts):
+        if i % 2:
+            p = p[1:-1] if p.startswith(_KEEP) and p.endswith(_KEEP) and len(p) >= 2 else p
+            out.append(p)
+        else:
+            out.append(_convert(p))
+    return "".join(out)
 
 
 _REVERSE = {b: a for a, b in zip(_SRC, _DST)}

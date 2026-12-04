@@ -1,16 +1,19 @@
-import math, time, re, datetime, pytz, os, asyncio
+import math, time, re, datetime, pytz, os, asyncio, html
+from helper.smallcaps import sc, keep
+from helper.ui import fast_edit
 from config import Config, Txt
 from pyrogram.errors import FloodWait, MessageNotModified
 
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 async def progress_for_pyrogram(current, total, ud_type, message, start, op_type="download"):
-    """Low-overhead transfer progress updater.
+    """Live transfer progress.
 
-    Progress callbacks can fire many times per second. Editing a Telegram
-    message for every callback wastes API calls and is a common source of
-    FloodWait. We therefore coalesce updates and silently skip an update if
-    Telegram asks us to slow down.
+    * updates every Config.PROGRESS_UPDATE_INTERVAL seconds (default 2s)
+    * speed is a moving average over the last ~8s (real-time), not the
+      lifetime average, and ETA is derived from it
+    * the file name is user text -> it is never converted to small caps
+    * one Bot API round trip per update (see helper.ui.fast_edit)
     """
     if not total or not message:
         return
@@ -18,58 +21,61 @@ async def progress_for_pyrogram(current, total, ud_type, message, start, op_type
     now = time.time()
     state = getattr(message, "_transfer_progress_state", None)
     if state is None:
-        state = {"last": 0.0, "lock": asyncio.Lock(), "flood_until": 0.0}
+        state = {"last": 0.0, "lock": asyncio.Lock(), "flood_until": 0.0, "samples": [], "start": None}
         message._transfer_progress_state = state
 
-    # Never queue progress edits while Telegram is rate-limiting us.
     if now < state["flood_until"]:
         return
 
-    # Progress updates are deliberately decoupled from the transfer callback.
-    # Keep the hot path cheap and make the interval configurable.
-    interval = getattr(Config, "PROGRESS_UPDATE_INTERVAL", 5.0)
-    if now - state["last"] < interval and current != total:
+    interval = getattr(Config, "PROGRESS_UPDATE_INTERVAL", 2.0)
+    gate = interval * 0.75          # tolerate timer jitter of the caller's own sleep()
+    if now - state["last"] < gate and current != total:
         return
-
     if state["lock"].locked():
         return
 
     async with state["lock"]:
         now = time.time()
-        if now < state["flood_until"] or (now - state["last"] < interval and current != total):
+        if now < state["flood_until"] or (now - state["last"] < gate and current != total):
             return
-
         state["last"] = now
-        diff = max(time.time() - start, 0.001)
-        percentage = min(100.0, current * 100 / total)
-        speed = current / diff
-        remaining = max(total - current, 0)
-        eta_ms = round((remaining / speed) * 1000) if speed > 0 else 0
-        elapsed_ms = round(diff * 1000)
 
-        progress = "{0}{1}".format(
-            "".join("▣" for _ in range(min(20, math.floor(percentage / 5)))),
-            "".join("▢" for _ in range(max(0, 20 - math.floor(percentage / 5))))
-        )
-        status_text = "Uploading..." if op_type.lower() == "upload" or "upload" in ud_type.lower() else "Downloading..."
+        # new transfer on the same message (download -> upload) => reset the window
+        samples = state["samples"]
+        if state["start"] != start or (samples and current < samples[-1][1]):
+            samples.clear()
+            state["start"] = start
+            samples.append((start, 0))
+        samples.append((now, current))
+        while len(samples) > 2 and now - samples[0][0] > 8.0:
+            samples.pop(0)
+
+        t0, c0 = samples[0]
+        window = now - t0
+        speed = (current - c0) / window if window > 0.2 else current / max(now - start, 0.001)
+        percentage = min(100.0, current * 100 / total)
+        remaining = max(total - current, 0)
+        eta_s = int(remaining / speed) if speed > 0 else 0
+
+        filled = min(20, math.floor(percentage / 5))
+        progress = "▣" * filled + "▢" * (20 - filled)
+        status_text = "Uploading..." if op_type.lower() == "upload" else "Downloading..."
         tmp = progress + Txt.PROGRESS_BAR.format(
             round(percentage, 2), humanbytes(current), humanbytes(total),
             humanbytes(speed),
-            TimeFormatter(milliseconds=elapsed_ms + eta_ms) if eta_ms else "0 s",
-            status_text
+            TimeFormatter(milliseconds=eta_s * 1000) if eta_s else "0 s",
+            sc(status_text)
         )
-        header = f"<b>{ud_type}</b>" if ud_type else ""
+        header = f"<b>{keep(html.escape(str(ud_type)))}</b>" if ud_type else ""
         text_to_send = f"{header}\n\n{tmp}" if header else tmp
 
         try:
-            await message.edit(
-                text=text_to_send,
-                reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("✖️ 𝙲𝙰𝙽𝙲𝙴𝙻 ✖️", callback_data="close")]])
+            await fast_edit(
+                message, text_to_send,
+                InlineKeyboardMarkup([[InlineKeyboardButton("cancel", callback_data="close", style="danger")]])
             )
         except FloodWait as e:
-            # Do not sleep inside the hot progress callback. Just suppress
-            # updates until the server-provided cooldown has elapsed.
-            state["flood_until"] = time.time() + max(int(e.value), 1) + 5.0
+            state["flood_until"] = time.time() + max(int(e.value), 1) + 2.0
         except MessageNotModified:
             pass
         except Exception:
@@ -82,7 +88,7 @@ def humanbytes(size):
         return "0 ʙ"
     power = 2**10
     n = 0
-    Dic_powerN = {0: ' ', 1: 'K', 2: 'M', 3: 'G', 4: 'T'}
+    Dic_powerN = {0: ' ', 1: 'ᴋ', 2: 'ᴍ', 3: 'ɢ', 4: 'ᴛ'}
     while size >= power and n < 4:
         size /= power
         n += 1

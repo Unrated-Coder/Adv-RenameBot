@@ -80,7 +80,7 @@ class Config(object):
     # setting; raise to 96/128 via env on a strong VPS if benchmarking proves
     # the extra concurrency helps.
     TRANSFER_RETRIES = max(1, min(int(os.environ.get("TRANSFER_RETRIES", "3")), 6))
-    PROGRESS_UPDATE_INTERVAL = max(1.5, float(os.environ.get("PROGRESS_UPDATE_INTERVAL", "4.0")))
+    PROGRESS_UPDATE_INTERVAL = max(1.0, float(os.environ.get("PROGRESS_UPDATE_INTERVAL", "2.0")))
     FAST_MTPROTO_SESSIONS = max(4, min(int(os.environ.get("FAST_MTPROTO_SESSIONS", "12")), 16))
     
     # ---- Watchdog / auto-recovery -------------------------------------
@@ -242,7 +242,7 @@ send me any file, video or audio and i will rename it in seconds.</blockquote>
 ├ 🚀 <b>Status:</b> {5}
 ├ 📦 <b>Size:</b> {1} / {2}
 ├ 📊 <b>Progress:</b> {0}%
-├ ⚡ <b>Speed:</b> {3}/s
+├ ⚡ <b>Speed:</b> {3}/ꜱ
 ├ ⏰ <b>ETA:</b> {4}
 └━━━━━━━━━━━━━━━━━━━━┘</b>"""
 

@@ -98,18 +98,19 @@ async def test_progress_status_text():
     msg = MockMsg()
     start = time.time() - 5
     await progress_for_pyrogram(50, 100, "MyMovie.mkv", msg, start, op_type="download")
-    assert "Downloading..." in msg.text
+    from helper.smallcaps import fold
+    assert "downloading..." in fold(msg.text)
     assert "MyMovie.mkv" in msg.text
     assert "10.0  ʙ/s" in msg.text or "10.0 ʙ/s" in msg.text
     assert msg.edit_count == 1
 
-    # Call immediately again (< 4.0s) - should be rate limited and NOT edit message
+    # Call immediately again (< update interval) - should be rate limited and NOT edit message
     await progress_for_pyrogram(60, 100, "MyMovie.mkv", msg, start, op_type="download")
     assert msg.edit_count == 1
 
     # Call with current == total - should edit immediately regardless of time interval
     await progress_for_pyrogram(100, 100, "MyMovie.mkv", msg, start, op_type="upload")
-    assert "Uploading..." in msg.text
+    assert "uploading..." in fold(msg.text)
     assert msg.edit_count == 2
 
 @pytest.mark.asyncio

@@ -122,17 +122,29 @@ async def _colourise(client, res, markup):
     if not token or res is None or not _has_colours(markup):
         return
     try:
-        import aiohttp
         payload = {"chat_id": res.chat.id, "message_id": res.id,
                    "reply_markup": json.dumps(_markup_json(markup))}
-        async with aiohttp.ClientSession() as http:
-            async with http.post(f"https://api.telegram.org/bot{token}/editMessageReplyMarkup",
-                                 data=payload, timeout=aiohttp.ClientTimeout(total=15)) as r:
-                body = await r.json(content_type=None)
-                if not body.get("ok") and "not modified" not in str(body.get("description", "")):
-                    log.warning("button colour call failed: %s", body.get("description"))
+        async with _session().post(f"https://api.telegram.org/bot{token}/editMessageReplyMarkup",
+                                   data=payload) as r:
+            body = await r.json(content_type=None)
+            if not body.get("ok") and "not modified" not in str(body.get("description", "")):
+                log.warning("button colour call failed: %s", body.get("description"))
     except Exception as e:  # never break the bot because of colours
         log.warning("button colour call error: %s", e)
+
+
+_http = None
+
+
+def _session():
+    """one keep-alive connection pool for every Bot API call (no handshake per edit)."""
+    global _http
+    import aiohttp
+    if _http is None or _http.closed:
+        _http = aiohttp.ClientSession(
+            timeout=aiohttp.ClientTimeout(total=20),
+            connector=aiohttp.TCPConnector(limit=32, keepalive_timeout=75, ttl_dns_cache=300))
+    return _http
 
 
 _MISSING = object()
@@ -181,7 +193,6 @@ async def _parse(client, text, kwargs):
 async def _native_call(client, name, args, kwargs):
     """Send/edit with coloured buttons in ONE Bot API call (no flicker).
     Returns the pyrogram Message, or None if this call can't be done natively."""
-    import aiohttp
     if any(v is not None and v is not False and k not in _KNOWN_KW for k, v in kwargs.items()):
         return None
     kw = dict(kwargs)
@@ -238,10 +249,9 @@ async def _native_call(client, name, args, kwargs):
             payload["protect_content"] = True
     payload["reply_markup"] = _markup_json(kw["reply_markup"])
 
-    async with aiohttp.ClientSession() as http:
-        async with http.post(f"https://api.telegram.org/bot{client.bot_token}/{method}",
-                             json=payload, timeout=aiohttp.ClientTimeout(total=20)) as r:
-            body = await r.json(content_type=None)
+    async with _session().post(f"https://api.telegram.org/bot{client.bot_token}/{method}",
+                               json=payload) as r:
+        body = await r.json(content_type=None)
     if not body.get("ok"):
         log.warning("native coloured %s failed (%s) - using 2-step fallback", method, body.get("description"))
         return None
@@ -252,6 +262,30 @@ async def _native_call(client, name, args, kwargs):
         return await client.get_messages(cid, mid)
     except Exception:
         return await client.get_messages(cid, mid)
+
+
+async def fast_edit(message, text, markup):
+    """Edit a bot message in ONE round trip (used for live progress bars).
+    Raises pyrogram.errors.FloodWait on 429 so callers can back off."""
+    client = getattr(message, "_client", None)
+    if client is None or STYLE_SUPPORTED or not getattr(client, "bot_token", None) or not _has_colours(markup):
+        return await message.edit(text=text, reply_markup=markup)
+    from pyrogram.errors import FloodWait
+    body_text, ents = await _parse(client, text, {})
+    payload = {"chat_id": message.chat.id, "message_id": message.id, "text": body_text,
+               "entities": ents, "reply_markup": _markup_json(markup),
+               "link_preview_options": {"is_disabled": True}}
+    async with _session().post(f"https://api.telegram.org/bot{client.bot_token}/editMessageText",
+                               json=payload) as r:
+        body = await r.json(content_type=None)
+    if body.get("ok"):
+        return
+    desc = str(body.get("description", ""))
+    if "not modified" in desc:
+        return
+    if body.get("error_code") == 429:
+        raise FloodWait(value=int((body.get("parameters") or {}).get("retry_after", 5)))
+    return await message.edit(text=text, reply_markup=markup)
 
 
 def _wrap_markup(func, name):

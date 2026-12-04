@@ -1,3 +1,9 @@
+try:  # faster event loop (must be installed before pyrogram is imported)
+    import uvloop
+    uvloop.install()
+except Exception:
+    pass
+
 import aiohttp, asyncio, warnings, pytz, datetime
 import logging
 import logging.config
