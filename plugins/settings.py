@@ -4,6 +4,7 @@ from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup, CallbackQ
 import logging
 
 from config import Config
+from helper.smallcaps import fold
 from helper.premium_check import get_session_info, describe
 from helper.database import unrated_coder
 from plugins.file_rename import app
@@ -97,8 +98,8 @@ async def settings_reply_handler(client, message):
         await message.continue_propagation()
         return
 
-    reply_text = reply_msg.text or ""
-    if "custom Parallel Task Limit number" in reply_text:
+    reply_text = fold(reply_msg.text or "")
+    if "custom parallel task limit number" in reply_text:
         try:
             val = int(message.text.strip())
             if val < 0:
@@ -110,7 +111,7 @@ async def settings_reply_handler(client, message):
         except ValueError:
             await message.reply("⚠️ Please send a valid number.")
 
-    elif "custom Queue Task Limit number" in reply_text:
+    elif "custom queue task limit number" in reply_text:
         try:
             val = int(message.text.strip())
             if val < 0:

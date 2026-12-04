@@ -1,60 +1,96 @@
 import random, asyncio, datetime, pytz, time, psutil, shutil
 
 from pyrogram import Client, filters
+from pyrogram.errors import MessageNotModified, FloodWait
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup, ForceReply, CallbackQuery
 
+from helper import ui  # noqa: F401  (small caps + coloured buttons layer)
 from helper.database import unrated_coder
 from config import Config, Txt
 from helper.utils import humanbytes
-from plugins import __version__ as _bot_version_, __developer__, __database__, __library__, __language__, __programer__
+from plugins import __version__ as _bot_version_
 from plugins.file_rename import upload_doc, RUNNING_JOBS, USER_QUEUES
 
 image_counter = 0
 
-upgrade_button = InlineKeyboardMarkup([[        
-        InlineKeyboardButton("🎁 Claim 12h Free Trial", callback_data = "give_trial")
-    ],[
-        InlineKeyboardButton("🔙 Back", callback_data = "start"),
-        InlineKeyboardButton("❌ Close", callback_data = "close")
-]])
+UPDATE_CHANNEL = "https://t.me/Unrated_Coder"
 
-upgrade_trial_button = InlineKeyboardMarkup([[        
-        InlineKeyboardButton("🎁 Claim 12h Free Trial", callback_data = "give_trial")
-    ],[
-        InlineKeyboardButton("🔙 Back", callback_data = "start"),
-        InlineKeyboardButton("❌ Close", callback_data = "close")
-]])
+# colours: primary = blue | success = green | danger = red
+B = InlineKeyboardButton
 
 
-        
+def start_markup(client):
+    rows = [
+        [B("about", callback_data="about", style="primary"),
+         B("help", callback_data="help", style="primary")],
+        [B("join update channel", url=UPDATE_CHANNEL, style="success")],
+    ]
+    if getattr(client, "premium", True):
+        rows.append([B("upgrade to premium", callback_data="upgrade", style="success")])
+    return InlineKeyboardMarkup(rows)
+
+
+def help_markup():
+    return InlineKeyboardMarkup([
+        [B("thumbnail", callback_data="thumbnail", style="primary"),
+         B("caption", callback_data="caption", style="success")],
+        [B("prefix & suffix", callback_data="custom_file_name", style="primary")],
+        [B("metadata", callback_data="digital_meta_data", style="success")],
+        [B("back", callback_data="start", style="danger")],
+    ])
+
+
+def about_markup():
+    return InlineKeyboardMarkup([
+        [B("source code", callback_data="dev", style="success")],
+        [B("back", callback_data="start", style="danger"),
+         B("status", callback_data="bot_status", style="primary")],
+    ])
+
+
+def back_markup(to):
+    return InlineKeyboardMarkup([[B("back", callback_data=to, style="danger")]])
+
+
+upgrade_button = InlineKeyboardMarkup([
+    [B("claim 12h free trial", callback_data="give_trial", style="success")],
+    [B("back", callback_data="start", style="danger"),
+     B("close", callback_data="close", style="danger")],
+])
+upgrade_trial_button = upgrade_button
+
+
+async def _edit(query, text, markup):
+    """edit the menu message - works for both photo (caption) and text messages."""
+    msg = query.message
+    try:
+        if msg.photo or msg.video or msg.document or msg.animation:
+            await msg.edit_caption(caption=text, reply_markup=markup)
+        else:
+            await msg.edit_text(text, reply_markup=markup, disable_web_page_preview=True)
+    except MessageNotModified:
+        pass
+
+
 @Client.on_message(filters.private & filters.command("start"))
 async def start(client, message):
     global image_counter
-    start_button = [
-        [
-            InlineKeyboardButton('ℹ️ About', callback_data='about'),
-            InlineKeyboardButton('📖 Help', callback_data='help')
-        ]
-    ]
-        
-    if getattr(client, "premium", True):
-        start_button.append([InlineKeyboardButton('💎 Upgrade to Premium 💎', callback_data='upgrade')])
-            
     user = message.from_user
     await unrated_coder.add_user(client, message)
 
+    markup = start_markup(client)
     if Config.IMAGE_URL and len(Config.IMAGE_URL) > 0:
         pic = Config.IMAGE_URL[image_counter % len(Config.IMAGE_URL)]
         image_counter += 1
-        await message.reply_photo(pic, caption=Txt.START_TXT.format(user.mention), reply_markup=InlineKeyboardMarkup(start_button))
+        await message.reply_photo(pic, caption=Txt.START_TXT.format(user.mention), reply_markup=markup)
     else:
-        await message.reply_text(text=Txt.START_TXT.format(user.mention), reply_markup=InlineKeyboardMarkup(start_button), disable_web_page_preview=True)
+        await message.reply_text(text=Txt.START_TXT.format(user.mention), reply_markup=markup, disable_web_page_preview=True)
 
 
 @Client.on_message(filters.private & filters.command("myplan"))
 async def myplan(client, message):
     if not client.premium:
-        return
+        return await message.reply_text(Txt.PREMIUM_FREE, quote=True)
 
     user_id = message.from_user.id
     user = message.from_user.mention
@@ -113,196 +149,77 @@ async def myplan(client, message):
 @Client.on_message(filters.private & filters.command("plans"))
 async def plans(client, message):
     if not client.premium:
-        return
+        return await message.reply_text(Txt.PREMIUM_FREE, quote=True)
 
     user = message.from_user
     upgrade_msg = Txt.UPGRADE_PLAN.format(user.mention) if client.uploadlimit else Txt.UPGRADE_PREMIUM.format(user.mention)
-    
-    free_trial_status = await unrated_coder.get_free_trial_status(user.id)
-    if not await unrated_coder.has_premium_access(user.id):
-        if not free_trial_status:
-            await message.reply_text(text=upgrade_msg, reply_markup=upgrade_trial_button, disable_web_page_preview=True)
-        else:
-            await message.reply_text(text=upgrade_msg, reply_markup=upgrade_button, disable_web_page_preview=True)
-    else:
-        await message.reply_text(text=upgrade_msg, reply_markup=upgrade_button, disable_web_page_preview=True)
-   
-  
-from pyrogram.errors import MessageNotModified, FloodWait
+    await message.reply_text(text=upgrade_msg, reply_markup=upgrade_button, disable_web_page_preview=True)
+
 
 @Client.on_callback_query()
 async def cb_handler(client, query: CallbackQuery):
-    data = query.data 
+    data = query.data
     try:
         await query.answer()
     except Exception:
         pass
+
     if data == "start":
-        start_button = [
-            [
-                InlineKeyboardButton('ℹ️ About', callback_data='about'),
-                InlineKeyboardButton('📖 Help', callback_data='help')
-            ]
-        ]
-            
-        if getattr(client, "premium", True):
-            start_button.append([InlineKeyboardButton('💎 Upgrade to Premium 💎', callback_data='upgrade')])
-            
-        try:
-            await query.message.edit_text(
-                text=Txt.START_TXT.format(query.from_user.mention),
-                disable_web_page_preview=True,
-                reply_markup = InlineKeyboardMarkup(start_button))
-        except MessageNotModified:
-            pass
-        
+        await _edit(query, Txt.START_TXT.format(query.from_user.mention), start_markup(client))
+
     elif data == "help":
-        try:
-            await query.message.edit_text(
-                text=Txt.HELP_TXT,
-                disable_web_page_preview=True,
-                reply_markup=InlineKeyboardMarkup([
-                    [
-                        InlineKeyboardButton("🖼️ Thumbnail", callback_data = "thumbnail"),
-                        InlineKeyboardButton("📝 Caption", callback_data = "caption")
-                    ],
-                    [
-                        InlineKeyboardButton("✒️ Prefix & Suffix", callback_data = "custom_file_name")
-                    ],
-                    [
-                        InlineKeyboardButton("🏷️ Metadata", callback_data = "digital_meta_data"),
-                        InlineKeyboardButton("ℹ️ About", callback_data = "about")
-                    ],
-                    [
-                        InlineKeyboardButton("🔙 Back", callback_data = "start")
-                    ]
-                ]))
-        except MessageNotModified:
-            pass
-        
+        await _edit(query, Txt.HELP_TXT, help_markup())
+
     elif data == "about":
-        about_button = [
-            [
-                InlineKeyboardButton("🧑‍💻 Source Code", callback_data = "dev")
-            ],
-            [
-                InlineKeyboardButton("⚡ Bot Status", callback_data = "bot_status"),
-                InlineKeyboardButton("📊 Live Server", callback_data = "live_status")
-            ]
-        ]
-        if getattr(client, "premium", True):
-            about_button.append([
-                InlineKeyboardButton("💎 Premium", callback_data = "upgrade"),
-                InlineKeyboardButton("🔙 Back", callback_data = "start")
-            ])
-        else:
-            about_button.append([InlineKeyboardButton("🔙 Back", callback_data = "start")])
-            
-        try:
-            await query.message.edit_text(
-                text=Txt.ABOUT_TXT.format(client.mention, __developer__, __programer__, __library__, __language__, __database__, _bot_version_),
-                disable_web_page_preview = True,
-                reply_markup=InlineKeyboardMarkup(about_button))
-        except MessageNotModified:
-            pass
-        
-    elif data == "upgrade":
+        await _edit(query, Txt.ABOUT_TXT.format(botname=client.mention, version=_bot_version_), about_markup())
+
+    elif data in ("upgrade", "plans"):
         if not client.premium:
-            return await query.message.delete()
-                
+            return await _edit(query, Txt.PREMIUM_FREE, back_markup("start"))
         user = query.from_user
         upgrade_msg = Txt.UPGRADE_PLAN.format(user.mention) if client.uploadlimit else Txt.UPGRADE_PREMIUM.format(user.mention)
-    
-        free_trial_status = await unrated_coder.get_free_trial_status(query.from_user.id)
-        if not await unrated_coder.has_premium_access(query.from_user.id):
-            if not free_trial_status:
-                await query.message.edit_text(text=upgrade_msg, disable_web_page_preview=True, reply_markup=upgrade_trial_button)   
-            else:
-                await query.message.edit_text(text=upgrade_msg, disable_web_page_preview=True, reply_markup=upgrade_button)
-        else:
-            await query.message.edit_text(text=upgrade_msg, disable_web_page_preview=True, reply_markup=upgrade_button)
-           
+        await _edit(query, upgrade_msg, upgrade_button)
+
     elif data == "give_trial":
         if not client.premium:
-            return await query.message.delete()
-                
+            return await _edit(query, Txt.PREMIUM_FREE, back_markup("start"))
         await query.message.delete()
         free_trial_status = await unrated_coder.get_free_trial_status(query.from_user.id)
-        if not free_trial_status:            
+        if not free_trial_status:
             await unrated_coder.give_free_trial(query.from_user.id)
-            new_text = "**ʏᴏᴜʀ ᴘʀᴇᴍɪᴜᴍ ᴛʀɪᴀʟ ʜᴀs ʙᴇᴇɴ ᴀᴅᴅᴇᴅ ғᴏʀ 𝟷𝟸 ʜᴏᴜʀs.\n\nʏᴏᴜ ᴄᴀɴ ᴜsᴇ ꜰʀᴇᴇ ᴛʀᴀɪʟ ꜰᴏʀ 𝟷𝟸 ʜᴏᴜʀs ꜰʀᴏᴍ ɴᴏᴡ 😀**"
+            new_text = "**your premium trial has been added for 12 hours.\n\nyou can use free trial for 12 hours from now 😀**"
         else:
-            new_text = "**🤣 ʏᴏᴜ ᴀʟʀᴇᴀᴅʏ ᴜsᴇᴅ ғʀᴇᴇ ɴᴏᴡ ɴᴏ ᴍᴏʀᴇ ғʀᴇᴇ ᴛʀᴀɪʟ. ᴘʟᴇᴀsᴇ ʙᴜʏ sᴜʙsᴄʀɪᴘᴛɪᴏɴ ʜᴇʀᴇ ᴀʀᴇ ᴏᴜʀ 👉 /plans**"
+            new_text = "**🤣 you already used free trial, no more free trial. please buy subscription here are our 👉 /plans**"
         await client.send_message(query.from_user.id, text=new_text)
 
     elif data == "thumbnail":
-        await query.message.edit_text(
-            text=Txt.THUMBNAIL,
-            disable_web_page_preview=True,
-            reply_markup=InlineKeyboardMarkup([[
-             InlineKeyboardButton("🔙 Back", callback_data = "help")]]))
-      
+        await _edit(query, Txt.THUMBNAIL, back_markup("help"))
+
     elif data == "caption":
-        await query.message.edit_text(
-            text=Txt.CAPTION,
-            disable_web_page_preview=True,
-            reply_markup=InlineKeyboardMarkup([[
-             InlineKeyboardButton("🔙 Back", callback_data = "help")]]))
-      
+        await _edit(query, Txt.CAPTION, back_markup("help"))
+
     elif data == "custom_file_name":
-        await query.message.edit_text(
-            text=Txt.CUSTOM_FILE_NAME,
-            disable_web_page_preview=True,
-            reply_markup=InlineKeyboardMarkup([[
-             InlineKeyboardButton("🔙 Back", callback_data = "help")]]))
-      
-    elif data == "dev":
-        await query.message.edit_text(
-            text=Txt.DEV_TXT,
-            disable_web_page_preview=True,
-            reply_markup=InlineKeyboardMarkup([[
-             InlineKeyboardButton("🔙 Back", callback_data = "about")]]))
+        await _edit(query, Txt.CUSTOM_FILE_NAME, back_markup("help"))
 
     elif data == "digital_meta_data":
-        await query.message.edit_text(
-            text=Txt.METADATA,
-            disable_web_page_preview=True,
-            reply_markup=InlineKeyboardMarkup([[
-             InlineKeyboardButton("🔙 Back", callback_data = "help")]]))
-      
+        await _edit(query, Txt.METADATA, back_markup("help"))
+
+    elif data == "dev":
+        await _edit(query, Txt.DEV_TXT, back_markup("about"))
+
     elif data == "bot_status":
         total_users = await unrated_coder.total_users_count()
         if client.premium:
             total_premium_users = await unrated_coder.total_premium_users_count()
         else:
-            total_premium_users = "Disabled ✅"
+            total_premium_users = "disabled ✅"
 
-        uptime = time.strftime("%Hh%Mm%Ss", time.gmtime(time.time() - client.uptime))    
+        uptime = time.strftime("%Hh%Mm%Ss", time.gmtime(time.time() - client.uptime))
         sent = humanbytes(psutil.net_io_counters().bytes_sent)
         recv = humanbytes(psutil.net_io_counters().bytes_recv)
-        await query.message.edit_text(
-            text=Txt.BOT_STATUS.format(uptime, total_users, total_premium_users, sent, recv),
-            disable_web_page_preview=True,
-            reply_markup=InlineKeyboardMarkup([[
-             InlineKeyboardButton("🔙 Back", callback_data = "about")]]))
-      
-    elif data == "live_status":
-        currentTime = time.strftime("%Hh%Mm%Ss", time.gmtime(time.time() - client.uptime))    
-        total, used, free = shutil.disk_usage(".")
-        total = humanbytes(total)
-        used = humanbytes(used)
-        free = humanbytes(free)
-        sent = humanbytes(psutil.net_io_counters().bytes_sent)
-        recv = humanbytes(psutil.net_io_counters().bytes_recv)
-        cpu_usage = psutil.cpu_percent()
-        ram_usage = psutil.virtual_memory().percent
-        disk_usage = psutil.disk_usage('/').percent
-        await query.message.edit_text(
-            text=Txt.LIVE_STATUS.format(currentTime, cpu_usage, ram_usage, total, used, disk_usage, free, sent, recv),
-            disable_web_page_preview=True,
-            reply_markup=InlineKeyboardMarkup([[
-             InlineKeyboardButton("🔙 Back", callback_data = "about")]]))
-      
+        await _edit(query, Txt.BOT_STATUS.format(uptime, total_users, total_premium_users, sent, recv),
+                    back_markup("about"))
+
     elif data.startswith("upload"):
         await upload_doc(client, query)
             

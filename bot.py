@@ -11,6 +11,8 @@ from pyrogram import idle
 from pyrogram.types import BotCommand, BotCommandScopeDefault, BotCommandScopeAllPrivateChats
 
 from config import Config
+from helper import ui  # noqa: F401  (small caps + coloured buttons, must load before plugins)
+from helper.smallcaps import sc
 from plugins.web_support import web_server
 from plugins.file_rename import app
 from helper.fast_mtproto import enable_fast_mtproto
@@ -72,32 +74,32 @@ class AdvRenameBot(Client):
 
         try:
             commands = [
-                BotCommand("start", "⚡ sᴛᴀʀᴛ ᴛʜᴇ ʙᴏᴛ"),
-                BotCommand("help", "❓ ɢᴇᴛ ʜᴇʟᴘ ᴍᴇssᴀɢᴇ"),
-                BotCommand("myplan", "👤 ᴠɪᴇᴡ ʏᴏᴜʀ ᴘʟᴀɴ"),
-                BotCommand("plans", "💳 ᴠɪᴇᴡ ᴘʀᴇᴍɪᴜᴍ ᴘʟᴀɴs"),
-                BotCommand("metadata", "📝 ᴄᴏɴғɪɢᴜʀᴇ ᴍᴇᴛᴀᴅᴀᴛᴀ sᴇᴛᴛɪɴɢs"),
-                BotCommand("set_caption", "✏️ sᴇᴛ ᴄᴜsᴛᴏᴍ ᴄᴀᴘᴛɪᴏɴ"),
-                BotCommand("see_caption", "👁️ sᴇᴇ ᴄᴜʀʀᴇɴᴛ ᴄᴀᴘᴛɪᴏɴ"),
-                BotCommand("del_caption", "🗑️ ᴅᴇʟᴇᴛᴇ ᴄᴜsᴛᴏᴍ ᴄᴀᴘᴛɪᴏɴ"),
-                BotCommand("view_thumb", "🖼️ ᴠɪᴇᴡ ᴄᴜsᴛᴏᴍ ᴛʜᴜᴍʙɴᴀɪʟ"),
-                BotCommand("del_thumb", "🗑️ ᴅᴇʟᴇᴛᴇ ᴄᴜsᴛᴏᴍ ᴛʜᴜᴍʙɴᴀɪʟ"),
-                BotCommand("set_prefix", "🔤 sᴇᴛ ᴄᴜsᴛᴏᴍ ᴘʀᴇғɪx"),
-                BotCommand("see_prefix", "👁️ sᴇᴇ ᴄᴜʀʀᴇɴᴛ ᴘʀᴇғɪx"),
-                BotCommand("del_prefix", "❌ ᴅᴇʟᴇᴛᴇ ᴄᴜsᴛᴏᴍ ᴘʀᴇғɪx"),
-                BotCommand("set_suffix", "🔤 sᴇᴛ ᴄᴜsᴛᴏᴍ sᴜғғɪx"),
-                BotCommand("see_suffix", "👁️ sᴇᴇ ᴄᴜʀʀᴇɴᴛ sᴜғғɪx"),
-                BotCommand("del_suffix", "❌ ᴅᴇʟᴇᴛᴇ ᴄᴜsᴛᴏᴍ sᴜғғɪx"),
-                BotCommand("settings", "⚙️ ᴄᴏɴғɪɢᴜʀᴇ ʙᴏᴛ sᴇᴛᴛɪɴɢs (ᴀᴅᴍɪɴs)"),
-                BotCommand("stats", "📊 ᴠɪᴇᴡ ʙᴏᴛ sᴛᴀᴛs (ᴀᴅᴍɪɴs)"),
-                BotCommand("restart", "🔄 ʀᴇsᴛᴀʀᴛ ᴛʜᴇ ʙᴏᴛ (ᴀᴅᴍɪɴs)"),
-                BotCommand("logs", "📜 ᴠɪᴇᴡ ʙᴏᴛ ʟᴏɢs (ᴀᴅᴍɪɴs)"),
-                BotCommand("addpremium", "➕ ᴀᴅᴅ ᴘʀᴇᴍɪᴜᴍ ᴜsᴇʀ (ᴀᴅᴍɪɴs)"),
-                BotCommand("removepremium", "➖ ʀᴇᴍᴏᴠᴇ ᴘʀᴇᴍɪᴜᴍ ᴜsᴇʀ (ᴀᴅmins)"),
-                BotCommand("ban", "🚫 ʙᴀɴ ᴀ ᴜsᴇʀ (ᴀᴅᴍɪɴs)"),
-                BotCommand("unban", "✅ ᴜɴʙᴀɴ ᴀ ᴜsᴇʀ (ᴀᴅᴍɪɴs)"),
-                BotCommand("banned_users", "📋 ᴠɪᴇᴡ ʙᴀɴɴᴇᴅ ᴜsᴇʀs (ᴀᴅᴍɪɴs)"),
-                BotCommand("broadcast", "📢 ʙʀᴏᴀᴅᴄᴀsᴛ ᴍᴇssᴀɢᴇ (ᴀᴅᴍɪɴs)"),
+                BotCommand("start", sc("⚡ sᴛᴀʀᴛ ᴛʜᴇ ʙᴏᴛ")),
+                BotCommand("help", sc("❓ ɢᴇᴛ ʜᴇʟᴘ ᴍᴇssᴀɢᴇ")),
+                BotCommand("myplan", sc("👤 ᴠɪᴇᴡ ʏᴏᴜʀ ᴘʟᴀɴ")),
+                BotCommand("plans", sc("💳 ᴠɪᴇᴡ ᴘʀᴇᴍɪᴜᴍ ᴘʟᴀɴs")),
+                BotCommand("metadata", sc("📝 ᴄᴏɴғɪɢᴜʀᴇ ᴍᴇᴛᴀᴅᴀᴛᴀ sᴇᴛᴛɪɴɢs")),
+                BotCommand("set_caption", sc("✏️ sᴇᴛ ᴄᴜsᴛᴏᴍ ᴄᴀᴘᴛɪᴏɴ")),
+                BotCommand("see_caption", sc("👁️ sᴇᴇ ᴄᴜʀʀᴇɴᴛ ᴄᴀᴘᴛɪᴏɴ")),
+                BotCommand("del_caption", sc("🗑️ ᴅᴇʟᴇᴛᴇ ᴄᴜsᴛᴏᴍ ᴄᴀᴘᴛɪᴏɴ")),
+                BotCommand("view_thumb", sc("🖼️ ᴠɪᴇᴡ ᴄᴜsᴛᴏᴍ ᴛʜᴜᴍʙɴᴀɪʟ")),
+                BotCommand("del_thumb", sc("🗑️ ᴅᴇʟᴇᴛᴇ ᴄᴜsᴛᴏᴍ ᴛʜᴜᴍʙɴᴀɪʟ")),
+                BotCommand("set_prefix", sc("🔤 sᴇᴛ ᴄᴜsᴛᴏᴍ ᴘʀᴇғɪx")),
+                BotCommand("see_prefix", sc("👁️ sᴇᴇ ᴄᴜʀʀᴇɴᴛ ᴘʀᴇғɪx")),
+                BotCommand("del_prefix", sc("❌ ᴅᴇʟᴇᴛᴇ ᴄᴜsᴛᴏᴍ ᴘʀᴇғɪx")),
+                BotCommand("set_suffix", sc("🔤 sᴇᴛ ᴄᴜsᴛᴏᴍ sᴜғғɪx")),
+                BotCommand("see_suffix", sc("👁️ sᴇᴇ ᴄᴜʀʀᴇɴᴛ sᴜғғɪx")),
+                BotCommand("del_suffix", sc("❌ ᴅᴇʟᴇᴛᴇ ᴄᴜsᴛᴏᴍ sᴜғғɪx")),
+                BotCommand("settings", sc("⚙️ ᴄᴏɴғɪɢᴜʀᴇ ʙᴏᴛ sᴇᴛᴛɪɴɢs (ᴀᴅᴍɪɴs)")),
+                BotCommand("stats", sc("📊 ᴠɪᴇᴡ ʙᴏᴛ sᴛᴀᴛs (ᴀᴅᴍɪɴs)")),
+                BotCommand("restart", sc("🔄 ʀᴇsᴛᴀʀᴛ ᴛʜᴇ ʙᴏᴛ (ᴀᴅᴍɪɴs)")),
+                BotCommand("logs", sc("📜 ᴠɪᴇᴡ ʙᴏᴛ ʟᴏɢs (ᴀᴅᴍɪɴs)")),
+                BotCommand("addpremium", sc("➕ ᴀᴅᴅ ᴘʀᴇᴍɪᴜᴍ ᴜsᴇʀ (ᴀᴅᴍɪɴs)")),
+                BotCommand("removepremium", sc("➖ ʀᴇᴍᴏᴠᴇ ᴘʀᴇᴍɪᴜᴍ ᴜsᴇʀ (ᴀᴅmins)")),
+                BotCommand("ban", sc("🚫 ʙᴀɴ ᴀ ᴜsᴇʀ (ᴀᴅᴍɪɴs)")),
+                BotCommand("unban", sc("✅ ᴜɴʙᴀɴ ᴀ ᴜsᴇʀ (ᴀᴅᴍɪɴs)")),
+                BotCommand("banned_users", sc("📋 ᴠɪᴇᴡ ʙᴀɴɴᴇᴅ ᴜsᴇʀs (ᴀᴅᴍɪɴs)")),
+                BotCommand("broadcast", sc("📢 ʙʀᴏᴀᴅᴄᴀsᴛ ᴍᴇssᴀɢᴇ (ᴀᴅᴍɪɴs)")),
             ]
             res1 = await self.set_bot_commands(commands, scope=BotCommandScopeDefault())
             res2 = await self.set_bot_commands(commands, scope=BotCommandScopeAllPrivateChats())

@@ -1,4 +1,5 @@
-from config import Config
+from config import Config, Txt
+from helper import ui  # noqa: F401
 from helper.database import unrated_coder
 from helper.utils import get_seconds, humanbytes
 import os, sys, time, asyncio, logging, datetime, pytz, traceback
@@ -37,7 +38,7 @@ async def log_file(b, m):
 @Client.on_message(filters.command(["addpremium", "add_premium"]) & filters.user(Config.ADMIN))
 async def add_premium(client, message):
     if not client.premium:
-        return await message.reply_text("premium mode disabled ✅")
+        return await message.reply_text(Txt.PREMIUM_FREE, quote=True)
      
     if client.uploadlimit:
         if len(message.command) < 4:
@@ -118,7 +119,7 @@ async def add_premium(client, message):
 @Client.on_message(filters.command(["removepremium", "remove_premium"]) & filters.user(Config.ADMIN))
 async def remove_premium(bot, message):
     if not bot.premium:
-        return await message.reply_text("premium mode disabled ✅")
+        return await message.reply_text(Txt.PREMIUM_FREE, quote=True)
      
     if len(message.command) == 2:
         user_id = int(message.command[1])

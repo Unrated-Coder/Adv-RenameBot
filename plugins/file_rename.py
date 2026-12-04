@@ -21,6 +21,7 @@ from helper.ffmpeg import change_metadata, normalize_thumbnail, _communicate_wit
 from helper.cover_sender import send_video_with_cover
 from helper.job_workspace import JobWorkspace, reserve_disk, measured_operation, log_retry
 from config import Config
+from helper.smallcaps import fold
 from plugins.force_sub import get_unsubscribed_channels, build_fsub_buttons
 
 UPLOAD_TEXT = """Uploading Started...."""
@@ -212,7 +213,7 @@ async def refunc(client, message):
         return
 
     reply_text = reply_message.text or ""
-    reply_text_lower = reply_text.lower()
+    reply_text_lower = fold(reply_text)
     valid_keywords = ["media info", "enter the new filename", "file name"]
 
     # Agar prompt me rename se related text nahi hai to ignore karein
