@@ -43,7 +43,7 @@ class Config(object):
     # download/upload (Pyrogram/pyrofork default is 1, which is very slow
     # for large files). Applies to both the bot-token client and the
     # premium string-session client.
-    MAX_CONCURRENT_TRANSMISSIONS = max(1, min(int(os.environ.get("MAX_CONCURRENT_TRANSMISSIONS", "128")), 256))
+    MAX_CONCURRENT_TRANSMISSIONS = max(1, min(int(os.environ.get("MAX_CONCURRENT_TRANSMISSIONS", "16")), 256))
     # MAX_PARALLEL_TRANSFERS -> how many files can be downloading/uploading
     # across the whole bot AT THE SAME TIME. Keeps multiple users' files
     # running together without overloading the VPS or triggering FloodWait.
@@ -81,7 +81,7 @@ class Config(object):
     # the extra concurrency helps.
     TRANSFER_RETRIES = max(1, min(int(os.environ.get("TRANSFER_RETRIES", "3")), 6))
     PROGRESS_UPDATE_INTERVAL = max(1.0, float(os.environ.get("PROGRESS_UPDATE_INTERVAL", "2.0")))
-    FAST_MTPROTO_SESSIONS = max(4, min(int(os.environ.get("FAST_MTPROTO_SESSIONS", "12")), 16))
+    FAST_MTPROTO_SESSIONS = max(4, min(int(os.environ.get("FAST_MTPROTO_SESSIONS", "6")), 16))
     
     # ---- Watchdog / auto-recovery -------------------------------------
     # Silent self-restart (no messages sent) when memory is nearly full AND no

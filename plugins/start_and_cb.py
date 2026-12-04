@@ -227,23 +227,28 @@ async def cb_handler(client, query: CallbackQuery):
         user_id = query.from_user.id
         msg_id = query.message.id
 
-        # Cancel specific running task for this message or any active user job
-        keys_to_cancel = [k for k in RUNNING_JOBS if k[0] == user_id]
-        for key in keys_to_cancel:
-            task = RUNNING_JOBS.get(key)
-            if task and not task.done():
-                task.cancel()
+        # cancel ONLY the job that belongs to the message whose button was pressed.
+        # (old / finished messages must never stop another running task)
+        task = RUNNING_JOBS.get((user_id, msg_id))
+        if task and not task.done():
+            task.cancel()
 
-        # Clear pending task queue for this user
-        if user_id in USER_QUEUES:
-            queue = USER_QUEUES.pop(user_id, None)
-            if queue:
-                while not queue.empty():
-                    try:
-                        queue.get_nowait()
-                        queue.task_done()
-                    except Exception:
-                        pass
+        # drop this message's entry from the user's waiting queue (keep the others)
+        queue = USER_QUEUES.get(user_id)
+        if queue:
+            keep, removed = [], False
+            while not queue.empty():
+                try:
+                    item = queue.get_nowait()
+                    queue.task_done()
+                except Exception:
+                    break
+                if getattr(getattr(item, "message", None), "id", None) == msg_id:
+                    removed = True
+                else:
+                    keep.append(item)
+            for item in keep:
+                queue.put_nowait(item)
 
         try:
             await query.message.delete()
