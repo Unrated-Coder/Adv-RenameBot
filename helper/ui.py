@@ -135,11 +135,138 @@ async def _colourise(client, res, markup):
         log.warning("button colour call error: %s", e)
 
 
-def _wrap_markup(func):
+_MISSING = object()
+_SIMPLE_ENT = {"MessageEntityBold": "bold", "MessageEntityItalic": "italic",
+               "MessageEntityUnderline": "underline", "MessageEntityStrike": "strikethrough",
+               "MessageEntityCode": "code", "MessageEntitySpoiler": "spoiler"}
+_KNOWN_KW = {"reply_markup", "parse_mode", "disable_web_page_preview", "reply_to_message_id",
+             "reply_parameters", "protect_content", "disable_notification", "message_thread_id",
+             "link_preview_options", "caption", "text", "chat_id", "message_id", "photo"}
+
+
+def _ent_json(e):
+    n = type(e).__name__
+    d = {"offset": e.offset, "length": e.length}
+    if n in _SIMPLE_ENT:
+        d["type"] = _SIMPLE_ENT[n]
+    elif n == "MessageEntityPre":
+        d["type"] = "pre"
+        if getattr(e, "language", ""):
+            d["language"] = e.language
+    elif n == "MessageEntityTextUrl":
+        d["type"], d["url"] = "text_link", e.url
+    elif n == "MessageEntityBlockquote":
+        d["type"] = "expandable_blockquote" if getattr(e, "collapsed", False) else "blockquote"
+    elif n in ("MessageEntityMentionName", "InputMessageEntityMentionName"):
+        uid = e.user_id
+        d["type"], d["user"] = "text_mention", {"id": int(getattr(uid, "user_id", uid))}
+    elif n == "MessageEntityCustomEmoji":
+        d["type"], d["custom_emoji_id"] = "custom_emoji", str(e.document_id)
+    else:
+        return None  # urls / mentions / hashtags are auto-detected by telegram
+    return d
+
+
+async def _parse(client, text, kwargs):
+    text = sc(text) if isinstance(text, str) else text
+    mode = kwargs.get("parse_mode", _MISSING)
+    if mode is _MISSING:
+        mode = getattr(client, "parse_mode", None)
+    if mode is None or not text:
+        return text, []
+    parsed = await client.parser.parse(text, mode)
+    ents = [j for j in (_ent_json(e) for e in parsed.get("entities") or []) if j]
+    return parsed["message"], ents
+
+
+async def _native_call(client, name, args, kwargs):
+    """Send/edit with coloured buttons in ONE Bot API call (no flicker).
+    Returns the pyrogram Message, or None if this call can't be done natively."""
+    import aiohttp
+    if any(v is not None and v is not False and k not in _KNOWN_KW for k, v in kwargs.items()):
+        return None
+    kw = dict(kwargs)
+    payload, method = {}, None
+    if name == "send_message":
+        if len(args) > 2:
+            return None
+        chat_id = args[0] if args else kw.get("chat_id")
+        text = args[1] if len(args) > 1 else kw.get("text")
+        text, ents = await _parse(client, text, kw)
+        method, payload = "sendMessage", {"chat_id": chat_id, "text": text, "entities": ents}
+        if kw.get("disable_web_page_preview"):
+            payload["link_preview_options"] = {"is_disabled": True}
+    elif name == "send_photo":
+        if len(args) > 2:
+            return None
+        chat_id = args[0] if args else kw.get("chat_id")
+        photo = args[1] if len(args) > 1 else kw.get("photo")
+        if not (isinstance(photo, str) and photo.startswith("http")):
+            return None
+        cap, ents = await _parse(client, kw.get("caption") or "", kw)
+        method = "sendPhoto"
+        payload = {"chat_id": chat_id, "photo": photo, "caption": cap, "caption_entities": ents}
+    elif name in ("edit_message_text", "edit_message_caption"):
+        if len(args) > 3:
+            return None
+        chat_id = args[0] if args else kw.get("chat_id")
+        message_id = args[1] if len(args) > 1 else kw.get("message_id")
+        if name == "edit_message_text":
+            text, ents = await _parse(client, args[2] if len(args) > 2 else kw.get("text"), kw)
+            method = "editMessageText"
+            payload = {"chat_id": chat_id, "message_id": message_id, "text": text, "entities": ents}
+            if kw.get("disable_web_page_preview"):
+                payload["link_preview_options"] = {"is_disabled": True}
+        else:
+            cap, ents = await _parse(client, args[2] if len(args) > 2 else kw.get("caption"), kw)
+            method = "editMessageCaption"
+            payload = {"chat_id": chat_id, "message_id": message_id, "caption": cap, "caption_entities": ents}
+    else:
+        return None
+
+    if name.startswith("send"):
+        rp = kw.get("reply_parameters")
+        if rp is not None and (getattr(rp, "quote", None) or getattr(rp, "chat_id", None)):
+            return None
+        reply_to = kw.get("reply_to_message_id") or getattr(rp, "message_id", None)
+        if reply_to:
+            payload["reply_parameters"] = {"message_id": reply_to}
+        if kw.get("message_thread_id"):
+            payload["message_thread_id"] = kw["message_thread_id"]
+        if kw.get("disable_notification"):
+            payload["disable_notification"] = True
+        if kw.get("protect_content"):
+            payload["protect_content"] = True
+    payload["reply_markup"] = _markup_json(kw["reply_markup"])
+
+    async with aiohttp.ClientSession() as http:
+        async with http.post(f"https://api.telegram.org/bot{client.bot_token}/{method}",
+                             json=payload, timeout=aiohttp.ClientTimeout(total=20)) as r:
+            body = await r.json(content_type=None)
+    if not body.get("ok"):
+        log.warning("native coloured %s failed (%s) - using 2-step fallback", method, body.get("description"))
+        return None
+    result = body["result"]
+    mid = result["message_id"] if isinstance(result, dict) else message_id
+    cid = result["chat"]["id"] if isinstance(result, dict) else chat_id
+    try:
+        return await client.get_messages(cid, mid)
+    except Exception:
+        return await client.get_messages(cid, mid)
+
+
+def _wrap_markup(func, name):
     @functools.wraps(func)
     async def wrapper(self, *args, **kwargs):
-        res = await func(self, *args, **kwargs)
         markup = kwargs.get("reply_markup")
+        if _has_colours(markup) and getattr(self, "bot_token", None):
+            try:
+                res = await _native_call(self, name, args, kwargs)
+                if res is not None:
+                    return res
+            except Exception as e:
+                log.warning("native coloured send error (%s) - using 2-step fallback", e)
+        res = await func(self, *args, **kwargs)
         if _has_colours(markup):
             await _colourise(self, res, markup)
         return res
@@ -160,7 +287,7 @@ def install():
     CallbackQuery.answer = _wrap_text_arg(CallbackQuery.answer, 0)      # (text)
     if not STYLE_SUPPORTED:
         for name in ("send_message", "send_photo", "edit_message_text", "edit_message_caption"):
-            setattr(Client, name, _wrap_markup(getattr(Client, name)))
+            setattr(Client, name, _wrap_markup(getattr(Client, name), name))
     log.info("ui layer installed | button colours %s",
              "native" if STYLE_SUPPORTED else "raw bot-api fallback")
 
