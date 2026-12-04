@@ -169,10 +169,9 @@ def _ent_json(e):
 
 async def _parse(client, text, kwargs):
     text = sc(text) if isinstance(text, str) else text
-    mode = kwargs.get("parse_mode", _MISSING)
-    if mode is _MISSING:
-        mode = getattr(client, "parse_mode", None)
-    if mode is None or not text:
+    # parse_mode=None (what Message.edit_* passes) means "use the client default"
+    mode = kwargs.get("parse_mode")
+    if not text or getattr(mode, "name", None) == "DISABLED":
         return text, []
     parsed = await client.parser.parse(text, mode)
     ents = [j for j in (_ent_json(e) for e in parsed.get("entities") or []) if j]
