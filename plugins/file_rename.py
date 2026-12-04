@@ -468,10 +468,19 @@ async def _upload_doc_lifecycle(bot, update, workspace, metadata_enabled):
     # to hachoir when Telegram did not provide one of the values we actually
     # need for the selected media type.
     if not duration or not width or not height:
-        parser = None
+        def _probe(path):
+            parser = None
+            try:
+                parser = createParser(path)
+                return extractMetadata(parser)
+            finally:
+                try:
+                    if parser:
+                        parser.close()
+                except Exception:
+                    pass
         try:
-            parser = createParser(final_file_path)
-            metadata = extractMetadata(parser)
+            metadata = await asyncio.to_thread(_probe, final_file_path)
             if metadata:
                 if metadata.has("duration") and not duration:
                     duration_value = metadata.get("duration")
@@ -482,12 +491,6 @@ async def _upload_doc_lifecycle(bot, update, workspace, metadata_enabled):
                     height = metadata.get("height") or height
         except Exception as e:
             print(f"Error extracting metadata: {e}")
-        finally:
-            try:
-                if parser:
-                    parser.close()
-            except Exception:
-                pass
 
     ph_path = None
     c_caption = user_data.get('caption', None)

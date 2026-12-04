@@ -520,6 +520,7 @@ async def fast_get_file(
 
             yield chunk
             next_part += 1
+            await asyncio.sleep(0)  # let other users' updates run between chunks
     finally:
         download_done.set()
         notifier_task.cancel()

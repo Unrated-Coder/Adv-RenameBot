@@ -55,6 +55,11 @@ class AdvRenameBot(Client):
          
     async def start(self):
         await super().start()
+        try:
+            from helper.looplag import start as _looplag
+            _looplag(asyncio.get_running_loop())
+        except Exception:
+            pass
         me = await self.get_me()
         self.mention = me.mention
         self.username = me.username  
